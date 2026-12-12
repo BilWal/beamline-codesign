@@ -1,6 +1,6 @@
 # Case Study 1: Axisymmetric Ion Source Extraction
 
-Demonstrates single-source-of-truth parameterization, self-consistent 2D cylindrical Poisson–Vlasov space-charge extraction, multi-core global optimization, machining tolerance Monte Carlo, and 2D DXF / 3D STL CAD export.
+Demonstrates YAML-driven parameterization, self-consistent 2D cylindrical Poisson–Vlasov space-charge extraction, multi-core global optimization, machining tolerance Monte Carlo, and 2D DXF / 3D STL CAD export.
 
 ## Configs
 - `isolde_extraction.yaml`: Emittance-dominated baseline (`10 uA`, `133Cs+`, `30 kV`).

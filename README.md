@@ -1,4 +1,4 @@
-# `beamline-codesign` (`isolsim`) — Single-Source-of-Truth Multi-Physics Co-Design for Beamline & Detector Hardware
+# `beamline-codesign` (`isolsim`) — YAML-Driven Multi-Physics Design & Optimization for Beamline and Detector Hardware
 
 `beamline-codesign` lets an experimental physics engineer describe beamline or detector hardware **once** in a YAML file, then automatically simulate it, check for mechanical clashes/overlaps, optimize its dimensions across all CPU cores, check shop-floor tolerances, and export CAD/GDML geometry—before machining anything.
 
