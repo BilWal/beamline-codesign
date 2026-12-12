@@ -9,7 +9,7 @@ from isolsim.enigma.coils import MU0, helmholtz_pair_field_per_amp, loop_field_r
 from isolsim.enigma.geometry import build_enigma_geometry
 
 
-CONFIG_PATH = Path(__file__).resolve().parents[1] / "configs" / "enigma_baseline.yaml"
+CONFIG_PATH = Path(__file__).resolve().parents[1] / "examples" / "enigma_decay_station" / "enigma_baseline.yaml"
 
 
 def test_ideal_helmholtz_pair_exact_b0_and_zero_curvature() -> None:

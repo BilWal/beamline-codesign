@@ -16,8 +16,19 @@ This repository automates that loop for two concrete hardware classes today:
 
 ## How to Apply This to Your Own Experiment
 
-- **Same hardware family (YAML-only, no code changes):** Copy `configs/isolde_extraction.yaml` or `configs/enigma_baseline.yaml`, change your isotope, voltages, chamber standard (`CF40–CF200`), wall material/thickness, coil dimensions, or detector sizes, and run the CLI directly.
+- **Same hardware family (YAML-only, no code changes):** Copy `examples/ion_source/isolde_extraction.yaml` or `examples/enigma_decay_station/enigma_baseline.yaml`, change your isotope, voltages, chamber standard (`CF40–CF200`), wall material/thickness, coil dimensions, or detector sizes, and run the CLI directly.
 - **Different geometry topology (fork & add a module):** If you are designing a different layout (e.g. a spherical clover array, tape-transport cube, dipole separator, or detector fixture), add a new submodule under `isolsim/` following the same pattern—reusing `isolsim/contracts.py` (`BeamState`), the STL/DXF/GDML exporters, the Geant4 runtime-config MT worker pattern, and the `pytest` analytical verification harness.
+
+## Repository Layout
+
+```text
+beamline-codesign/
+├── isolsim/                 # Reusable library (contracts, solvers, Geant4 MT worker, CAD/GDML export, CLI)
+├── examples/
+│   ├── ion_source/          # Case Study 1: Axisymmetric electrostatic ion extraction YAMLs
+│   └── enigma_decay_station/# Case Study 2: ENiGMA-style Geant4 + Biot-Savart decay station YAML
+└── tests/                   # 21 analytical & Geant4 physics benchmarks
+```
 
 ---
 
@@ -77,10 +88,10 @@ Requires a local Geant4 11.x installation (`multithreading=ON`, `cmake`, `g++`, 
 ### 4. Run Case Study 1: Ion Source Extraction
 ```bash
 # Baseline 10 uA 133Cs+ simulation
-.venv/bin/python -m isolsim simulate --config configs/isolde_extraction.yaml --out runs/baseline
+.venv/bin/python -m isolsim simulate --config examples/ion_source/isolde_extraction.yaml --out runs/baseline
 
 # High-perveance 350 uA 238U+ global optimization (multi-core)
-.venv/bin/python -m isolsim optimize --config configs/isolde_u238_high_current.yaml --out runs/u238_opt --method de --workers 0
+.venv/bin/python -m isolsim optimize --config examples/ion_source/isolde_u238_high_current.yaml --out runs/u238_opt --method de --workers 0
 
 # Machining & HV-ripple Monte Carlo tolerance study
 .venv/bin/python -m isolsim tolerance --config runs/u238_opt/best_config.yaml --samples 48 --workers 0 --out runs/u238_tol
@@ -92,13 +103,13 @@ Requires a local Geant4 11.x installation (`multithreading=ON`, `cmake`, `g++`, 
 ### 5. Run Case Study 2: ENiGMA-Opt Decay Spectroscopy
 ```bash
 # Full Biot-Savart + 16-core Geant4 11.5.0 MT evaluation
-.venv/bin/python -m isolsim enigma evaluate --config configs/enigma_baseline.yaml --out runs/enigma_baseline --threads 16
+.venv/bin/python -m isolsim enigma evaluate --config examples/enigma_decay_station/enigma_baseline.yaml --out runs/enigma_baseline --threads 16
 
 # Coupled 72-design multi-physics Pareto trade-space sweep
-.venv/bin/python -m isolsim enigma pareto --config configs/enigma_baseline.yaml --out runs/enigma_pareto --threads 16
+.venv/bin/python -m isolsim enigma pareto --config examples/enigma_decay_station/enigma_baseline.yaml --out runs/enigma_pareto --threads 16
 
 # Export GDML + 3D STL assembly
-.venv/bin/python -m isolsim enigma export-cad --config configs/enigma_baseline.yaml --out runs/enigma_baseline/cad
+.venv/bin/python -m isolsim enigma export-cad --config examples/enigma_decay_station/enigma_baseline.yaml --out runs/enigma_baseline/cad
 ```
 
 ---

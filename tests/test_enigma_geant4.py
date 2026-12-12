@@ -9,7 +9,7 @@ from isolsim.enigma.g4_runner import run_g4_single
 from isolsim.enigma.geometry import build_enigma_geometry
 
 
-CONFIG_PATH = Path(__file__).resolve().parents[1] / "configs" / "enigma_baseline.yaml"
+CONFIG_PATH = Path(__file__).resolve().parents[1] / "examples" / "enigma_decay_station" / "enigma_baseline.yaml"
 
 
 def _load_cfg() -> dict:

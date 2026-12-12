@@ -12,7 +12,7 @@ from isolsim.ion_source.cad_export import export_cad_bundle, revolve_polygon_to_
 from isolsim.ion_source.geometry import GeometryError, build_extraction_geometry
 
 
-CONFIG_PATH = Path(__file__).resolve().parents[1] / "configs" / "isolde_extraction.yaml"
+CONFIG_PATH = Path(__file__).resolve().parents[1] / "examples" / "ion_source" / "isolde_extraction.yaml"
 
 
 def _load_baseline() -> dict:

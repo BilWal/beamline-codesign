@@ -15,7 +15,7 @@ from isolsim.enigma.geometry import (
 )
 
 
-CONFIG_PATH = Path(__file__).resolve().parents[1] / "configs" / "enigma_baseline.yaml"
+CONFIG_PATH = Path(__file__).resolve().parents[1] / "examples" / "enigma_decay_station" / "enigma_baseline.yaml"
 
 
 def _load_cfg() -> dict:
