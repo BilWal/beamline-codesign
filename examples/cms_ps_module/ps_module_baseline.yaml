@@ -1,0 +1,39 @@
+# Baseline CMS Phase-2 Outer Tracker PS (Pixel-Strip) Module Co-Design Config
+# Reference: CMS Phase-2 Tracker TDR (CERN-LHCC-2017-009)
+# Units: lengths in mm, temperatures in deg C, power in W
+
+metadata:
+  name: "CMS Phase-2 PS Module (2.6 mm Al-CF Baseline)"
+  description: "Coupled 3D thermal, CTE cool-down (+20 C -> -35 C), gravity sag & PDG X/X0 analysis"
+
+geometry:
+  length_mm: 98.7               # Active sensor length (x)
+  width_mm: 49.2                # Active sensor width (y)
+  sensor_thickness_mm: 0.30     # 300 um silicon PS-p and PS-s sensors
+  baseplate_material: "Al-CF"   # "Al-CF", "CFRP", "Al-6061", "Ti-6Al-4V", "AlN"
+  baseplate_thickness_mm: 1.5
+  baseplate_cutout_frac: 0.45   # Central lightweighting cutout fraction (reduces % X/X0)
+  spacer_material: "Al-CF"
+  spacer_height_mm: 2.6         # Standard CMS PS spacings: 1.6, 2.6, or 4.0 mm
+  spacer_width_mm: 8.0          # End bridge width at x = 0 and x = Lx
+
+thermal:
+  t_assembly_c: 20.0            # Room-temperature gluing reference
+  t_coolant_c: -35.0            # CO2 evaporative cooling insert temperature
+  power_psp_w: 4.0              # Bottom PS-p / MPA chip power dissipation
+  power_pss_w: 3.0              # Top PS-s / SSA + CIC hybrid heat load
+  cooling_pad_length_mm: 10.0   # CO2 cooling lug contact length at both ends
+  gravity_m_s2: 9.81
+
+mesh:
+  nx: 14
+  ny: 8
+
+pareto:
+  # Multi-core trade-space sweep comparing baseplate materials, thickness, cutouts, and spacer heights
+  baseplate_materials: ["Al-CF", "CFRP", "Al-6061", "AlN"]
+  baseplate_thickness_mm: [1.0, 1.5, 2.0]
+  baseplate_cutout_frac: [0.0, 0.45, 0.60]
+  spacer_height_mm: [1.6, 2.6]
+  max_sensor_temp_c: -20.0      # Thermal runaway prevention ceiling
+  max_si_stress_mpa: 100.0      # Brittle silicon fracture safety limit

@@ -13,6 +13,11 @@ from isolsim.enigma.geometry import build_enigma_geometry
 from isolsim.enigma.optimizer import evaluate_enigma_design, run_pareto_trade_study
 from isolsim.enigma.plotting import plot_enigma_evaluation, plot_enigma_pareto
 from isolsim.ion_source.cad_export import export_cad_bundle
+from isolsim.mechanics.cad_export import export_ps_module_cad
+from isolsim.mechanics.fea_solver import evaluate_ps_module
+from isolsim.mechanics.optimizer import run_ps_pareto_study
+from isolsim.mechanics.plotting import plot_ps_module_report, plot_ps_pareto
+from isolsim.mechanics.ps_module import build_ps_module_geometry
 from isolsim.ion_source.diagnostics import evaluate_diagnostics
 from isolsim.ion_source.geometry import build_extraction_geometry
 from isolsim.ion_source.optimizer import run_optimization, run_tolerance_study
@@ -218,6 +223,63 @@ def cmd_enigma_export_cad(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mechanics_evaluate(args: argparse.Namespace) -> int:
+    cfg = load_config(args.config)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    geom = build_ps_module_geometry(cfg)
+    res = evaluate_ps_module(geom)
+    (out / "ps_summary.json").write_text(json.dumps(res.summary_dict(), indent=2), encoding="utf-8")
+    plot_path = plot_ps_module_report(
+        geom,
+        res,
+        out / "ps_report.png",
+        title=f"beamline-codesign — {cfg.get('metadata', {}).get('name', 'CMS PS Module FEA')}",
+    )
+
+    print(f"CMS PS module FEA complete ({res.n_elements} hex elements) -> {out}")
+    print(f"  Baseplate      : {geom.baseplate_material}, t={geom.baseplate_thickness_mm:.2f} mm, cutout={geom.baseplate_cutout_frac*100:.0f}%")
+    print(f"  Sensor T_max   : PS-p={res.t_max_psp_c:.2f} °C | PS-s={res.t_max_pss_c:.2f} °C (ΔT={res.delta_t_module_k:.2f} K)")
+    print(f"  Cool-Down Bow  : PS-p={res.bow_psp_um:.2f} μm | PS-s={res.bow_pss_um:.2f} μm | Δx={res.inplane_contraction_um:.1f} μm")
+    print(f"  Peak Si Stress : {res.max_stress_silicon_mpa:.1f} MPa (SF={res.silicon_stress_safety_factor:.2f})")
+    print(f"  Material Budget: {res.x0_total_avg_pct:.3f}% X/X0 avg ({res.total_mass_g:.2f} g)")
+    print(f"  Report Plot    : {plot_path}")
+    return 0
+
+
+def cmd_mechanics_pareto(args: argparse.Namespace) -> int:
+    cfg = load_config(args.config)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    records = run_ps_pareto_study(cfg, workers=args.workers)
+    (out / "ps_pareto_results.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
+    plot_path = plot_ps_pareto(records, out / "ps_pareto.png")
+
+    pareto = [r for r in records if r["is_pareto"]]
+    feasible = [r for r in records if r["feasible"]]
+    print(f"CMS PS Pareto sweep complete ({len(records)} evaluated, {len(feasible)} feasible, {len(pareto)} Pareto-optimal) -> {out}")
+    for r in sorted(pareto, key=lambda x: x["x0_total_avg_pct"])[:8]:
+        print(
+            f"  [Pareto] {r['baseplate_material']:7s} t={r['baseplate_thickness_mm']:.1f}mm "
+            f"cut={r['baseplate_cutout_frac']*100:2.0f}% sp={r['spacer_height_mm']:.1f}mm | "
+            f"X/X0={r['x0_total_avg_pct']:.3f}% bow={r['max_bow_um']:.1f}μm "
+            f"Tmax={r['t_max_overall_c']:.1f}°C σ_Si={r['max_stress_silicon_mpa']:.1f}MPa"
+        )
+    print(f"  Pareto Plot    : {plot_path}")
+    return 0
+
+
+def cmd_mechanics_export_cad(args: argparse.Namespace) -> int:
+    cfg = load_config(args.config)
+    geom = build_ps_module_geometry(cfg)
+    manifest = export_ps_module_cad(geom, args.out)
+    print(f"CMS PS module STL export complete -> {args.out}")
+    print(f"  3D Assembly STL: {manifest['assembly_stl']} ({manifest['stl_triangles']} triangles)")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="isolsim",
@@ -287,6 +349,26 @@ def build_parser() -> argparse.ArgumentParser:
     pe_cad.add_argument("--config", required=True, help="Path to ENiGMA YAML configuration.")
     pe_cad.add_argument("--out", required=True, help="Output directory.")
     pe_cad.set_defaults(func=cmd_enigma_export_cad)
+
+    # Module 3: CMS PS silicon detector thermo-mechanical FEA subcommands
+    p_mech = sub.add_parser("mechanics", help="3D coupled thermal & CTE FEA for silicon detector modules.")
+    m_sub = p_mech.add_subparsers(dest="mechanics_command", required=True)
+
+    pm_eval = m_sub.add_parser("evaluate", help="Run 3D coupled thermal + CTE FEA on a CMS PS module.")
+    pm_eval.add_argument("--config", required=True, help="Path to PS module YAML configuration.")
+    pm_eval.add_argument("--out", required=True, help="Output directory.")
+    pm_eval.set_defaults(func=cmd_mechanics_evaluate)
+
+    pm_par = m_sub.add_parser("pareto", help="Run multi-core thermo-mechanical & X/X0 Pareto sweep.")
+    pm_par.add_argument("--config", required=True, help="Path to PS module YAML configuration.")
+    pm_par.add_argument("--out", required=True, help="Output directory.")
+    pm_par.add_argument("--workers", type=int, default=0, help="Worker processes (0 = all CPU cores).")
+    pm_par.set_defaults(func=cmd_mechanics_pareto)
+
+    pm_cad = m_sub.add_parser("export-cad", help="Export 3D STL of the lightweighted PS module.")
+    pm_cad.add_argument("--config", required=True, help="Path to PS module YAML configuration.")
+    pm_cad.add_argument("--out", required=True, help="Output directory.")
+    pm_cad.set_defaults(func=cmd_mechanics_export_cad)
 
     return parser
 

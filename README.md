@@ -6,13 +6,16 @@
 
 Designing beamline and nuclear-physics hardware usually gets stuck in a slow manual loop: draw in CAD $\rightarrow$ rebuild in COMSOL/IBSimu/Geant4 $\rightarrow$ discover scraping, HV sparking, wall attenuation, or coil shadowing $\rightarrow$ edit CAD and repeat over days.
 
-This repository automates that loop for two concrete hardware classes today:
+This repository automates that loop for three concrete hardware classes today:
 1. **Electrostatic Ion Extraction (`isolsim simulate / optimize / tolerance / export-cad`):**
    *"Given an isotope $(A, q)$, HV, and beam current, what Pierce angle, puller gap, bore, and Einzel voltage minimize emittance with 100% transmission and no HV breakdown—and does the design survive real machining ($\pm 0.15\text{ mm}$) and HV ripple tolerances?"*
    Outputs trajectory/phase-space reports, tolerance pass rates, a `BeamState` (`.npz`) handoff file, and **2D DXF lathe profiles + 3D STL solids**.
 2. **Compact $\beta\text{–}\gamma\text{–}n$ Decay Spectroscopy + Helmholtz Coils (`isolsim enigma evaluate / pareto / export-cad`):**
    *"For a cylindrical vacuum chamber with Helmholtz coils, internal $\beta$ scintillators, HPGe clovers, and a neutron window: how much copper wire, power, and cooling water are actually required for $B_0$? How much $\gamma$ efficiency is gained from a thin Al window? How much do the magnetic field, beam bore, and support frame bias $\beta$-asymmetry? What is the exact Pareto trade-off between coil gap (neutron solid angle) and coil power?"*
    Outputs Biot–Savart/thermal budgets, 16-core **Geant4 11.5.0 MT** efficiencies & asymmetry dilution $Q$, clash/flange advisories, Pareto plots, and **GDML + 3D STL** assemblies.
+3. **CMS Phase-2 PS Silicon Detector Module (`isolsim mechanics evaluate / pareto / export-cad`):**
+   *"For a layered PS (Pixel-Strip) silicon module cooled from $+20^\circ\text{C}$ assembly to $-35^\circ\text{C}$ CO₂ operation: does the top PS-s sensor stay below thermal runaway? How much out-of-plane bow ($\mu\text{m}$) and silicon stress (MPa) come from bimaterial CTE mismatch (`Al-CF` vs. `CFRP` vs. `Al-6061` vs. `AlN`)? What is the Pareto frontier between radiation length (`% X/X0`), flatness, and thermal margin?"*
+   Outputs coupled 3D quadratic-Hex2 FEA (`scikit-fem`) thermal/bow/stress reports, PDG `% X/X0` budgets, 16-core Pareto plots, and **3D STL** meshes.
 
 ## How to Apply This to Your Own Experiment
 
@@ -23,11 +26,12 @@ This repository automates that loop for two concrete hardware classes today:
 
 ```text
 beamline-codesign/
-├── isolsim/                 # Reusable library (contracts, solvers, Geant4 MT worker, CAD/GDML export, CLI)
+├── isolsim/                 # Reusable library (contracts, Poisson-Vlasov, Geant4 MT, 3D FEM, CAD/GDML, CLI)
 ├── examples/
 │   ├── ion_source/          # Case Study 1: Axisymmetric electrostatic ion extraction YAMLs
-│   └── enigma_decay_station/# Case Study 2: ENiGMA-style Geant4 + Biot-Savart decay station YAML
-└── tests/                   # 21 analytical & Geant4 physics benchmarks
+│   ├── enigma_decay_station/# Case Study 2: ENiGMA-style Geant4 + Biot-Savart decay station YAML
+│   └── cms_ps_module/       # Case Study 3: CMS Phase-2 PS silicon detector module 3D FEA YAML
+└── tests/                   # 26 analytical, Geant4 & 3D FEM benchmarks
 ```
 
 ---
@@ -65,7 +69,8 @@ Every physics solver is validated against analytical laws before trusting any op
 | `enigma` | Geant4 vacuum $\gamma$ solid angle | Matches exact $1/6$ planar solid angle within $4\sigma$ (60k events) |
 | `enigma` | Geant4 Beer–Lambert wall attenuation | Matches NIST XCOM 121.8 keV transmission for 2 mm SS vs. 2 mm Al |
 | `enigma` | Geant4 magnetic guiding, dead layer & asymmetry | Verifies 800 G $\beta$ guiding, Ge dead-layer attenuation, bore bias & $Q$-factor |
-| Both | Mechanical clash guards & CAD/GDML integrity | Rejects collisions/overlaps; verifies valid DXF, GDML XML, and binary STL |
+| `mechanics` | 1D heat conduction, free CTE, Euler–Bernoulli, Timoshenko | Exact 3D FEM thermal ($<10^{-3}$ K), zero-stress CTE, cantilever sag, Si/Al bimetallic bow |
+| All | Mechanical clash guards & CAD/GDML integrity | Rejects collisions/overlaps; verifies valid DXF, GDML XML, and binary STL |
 
 ---
 
