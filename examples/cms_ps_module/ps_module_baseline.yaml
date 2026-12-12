@@ -17,6 +17,12 @@ geometry:
   spacer_height_mm: 2.6         # Standard CMS PS spacings: 1.6, 2.6, or 4.0 mm
   spacer_width_mm: 8.0          # End bridge width at x = 0 and x = Lx
 
+bondline:
+  enabled: true                 # Polytec EP 601-LV adhesive + Kapton HV isolation foil
+  adhesive_material: "Polytec-601LV"
+  adhesive_thickness_mm: 0.05   # 50 um Polytec 601-LV epoxy bondline
+  kapton_thickness_mm: 0.05     # 50 um Kapton HN HV isolator
+
 thermal:
   t_assembly_c: 20.0            # Room-temperature gluing reference
   t_coolant_c: -35.0            # CO2 evaporative cooling insert temperature

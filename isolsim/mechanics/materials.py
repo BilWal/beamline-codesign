@@ -14,10 +14,15 @@ class StructuralMaterial:
     e_gpa: float           # Young's modulus [GPa]
     nu: float              # Poisson's ratio
     cte_ppm_k: float       # Coefficient of thermal expansion [ppm/K = 1e-6 / K]
-    k_w_mk: float          # Thermal conductivity [W/(m*K)]
+    k_w_mk: float          # In-plane thermal conductivity k_xy [W/(m*K)]
     rho_kg_m3: float       # Density [kg/m^3]
     x0_mm: float           # PDG radiation length X0 [mm]
     stress_limit_mpa: float  # Yield strength (metals/composites) or fracture limit (Si/ceramics) [MPa]
+    k_z_w_mk: float | None = None  # Through-thickness conductivity k_z [W/(m*K)] (defaults to k_w_mk)
+
+    @property
+    def k_through_w_mk(self) -> float:
+        return self.k_w_mk if self.k_z_w_mk is None else self.k_z_w_mk
 
     @property
     def e_pa(self) -> float:
@@ -57,6 +62,7 @@ MATERIALS: dict[str, StructuralMaterial] = {
         nu=0.25,
         cte_ppm_k=4.5,           # CMS Phase-2 PS Al-CF tailored low-CTE composite
         k_w_mk=190.0,
+        k_z_w_mk=120.0,          # Mild through-thickness anisotropy in Al-CF
         rho_kg_m3=2350.0,
         x0_mm=130.0,
         stress_limit_mpa=250.0,
@@ -66,7 +72,8 @@ MATERIALS: dict[str, StructuralMaterial] = {
         e_gpa=140.0,
         nu=0.30,
         cte_ppm_k=1.0,
-        k_w_mk=80.0,             # Quasi-isotropic high-modulus pitch CFRP
+        k_w_mk=80.0,             # In-plane quasi-isotropic high-modulus pitch CFRP
+        k_z_w_mk=1.5,            # Realistic low through-thickness resin-dominated k_z
         rho_kg_m3=1600.0,
         x0_mm=250.0,
         stress_limit_mpa=400.0,
@@ -100,6 +107,26 @@ MATERIALS: dict[str, StructuralMaterial] = {
         rho_kg_m3=3260.0,
         x0_mm=83.0,
         stress_limit_mpa=280.0,
+    ),
+    "Polytec-601LV": StructuralMaterial(
+        name="Polytec-601LV",
+        e_gpa=3.2,               # Low-viscosity rigid structural epoxy used in CMS OT modules
+        nu=0.35,
+        cte_ppm_k=60.0,
+        k_w_mk=0.22,
+        rho_kg_m3=1150.0,
+        x0_mm=350.0,
+        stress_limit_mpa=65.0,
+    ),
+    "Kapton": StructuralMaterial(
+        name="Kapton",
+        e_gpa=2.5,               # Polyimide HV isolation foil (Kapton HN)
+        nu=0.34,
+        cte_ppm_k=20.0,
+        k_w_mk=0.12,
+        rho_kg_m3=1420.0,
+        x0_mm=286.0,
+        stress_limit_mpa=150.0,
     ),
 }
 

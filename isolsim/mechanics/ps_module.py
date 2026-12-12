@@ -17,6 +17,7 @@ REGION_BASEPLATE: int = 0
 REGION_PSP_SENSOR: int = 1
 REGION_SPACER: int = 2
 REGION_PSS_SENSOR: int = 3
+REGION_BONDLINE: int = 4
 
 
 class MechanicsGeometryError(ValueError):
@@ -36,6 +37,12 @@ class PSModuleGeometry:
     spacer_material: str              # e.g. "Al-CF", "CFRP", "AlN"
     spacer_height_mm: float           # Standard CMS PS spacings: 1.6, 2.6, or 4.0 mm
     spacer_width_mm: float            # Width of each end bridge along x [mm], ~8.0 mm
+
+    # Polytec 601-LV + Kapton HV isolator bondline (baseplate <-> PS-p interface)
+    bondline_enabled: bool
+    bondline_adhesive_material: str   # e.g. "Polytec-601LV"
+    bondline_adhesive_mm: float       # Adhesive glue thickness [mm], ~0.05 mm
+    bondline_kapton_mm: float         # Kapton HV isolation foil thickness [mm], ~0.05 mm
 
     # Thermal & boundary loads
     t_assembly_c: float               # Room-temp gluing reference [C], +20 C
@@ -69,6 +76,7 @@ class PSModuleMesh:
 def build_ps_module_geometry(config: dict[str, Any]) -> PSModuleGeometry:
     """Parse and validate a CMS PS module configuration from YAML."""
     geo = config["geometry"]
+    bd = config.get("bondline", {"enabled": False})
     th = config["thermal"]
     msh = config.get("mesh", {})
 
@@ -82,6 +90,10 @@ def build_ps_module_geometry(config: dict[str, Any]) -> PSModuleGeometry:
         spacer_material=str(geo.get("spacer_material", geo["baseplate_material"])),
         spacer_height_mm=float(geo["spacer_height_mm"]),
         spacer_width_mm=float(geo["spacer_width_mm"]),
+        bondline_enabled=bool(bd.get("enabled", False)),
+        bondline_adhesive_material=str(bd.get("adhesive_material", "Polytec-601LV")),
+        bondline_adhesive_mm=float(bd.get("adhesive_thickness_mm", 0.05)),
+        bondline_kapton_mm=float(bd.get("kapton_thickness_mm", 0.05)),
         t_assembly_c=float(th["t_assembly_c"]),
         t_coolant_c=float(th["t_coolant_c"]),
         power_psp_w=float(th["power_psp_w"]),
@@ -110,6 +122,37 @@ def validate_ps_geometry(g: PSModuleGeometry) -> None:
         raise MechanicsGeometryError("baseplate_cutout_frac must be in [0.0, 0.75].")
 
 
+def _effective_bondline_material(g: PSModuleGeometry) -> StructuralMaterial:
+    """Compute effective composite material for Polytec 601-LV adhesive + Kapton HV isolator."""
+    m_adh = get_material(g.bondline_adhesive_material)
+    m_kap = get_material("Kapton")
+    t1 = max(g.bondline_adhesive_mm, 0.0)
+    t2 = max(g.bondline_kapton_mm, 0.0)
+    t_tot = max(t1 + t2, 1e-6)
+    f1, f2 = t1 / t_tot, t2 / t_tot
+
+    # Series thermal conductivity through thickness; parallel in-plane
+    k_z = t_tot / (t1 / m_adh.k_through_w_mk + t2 / m_kap.k_through_w_mk)
+    k_xy = f1 * m_adh.k_w_mk + f2 * m_kap.k_w_mk
+    e_gpa = f1 * m_adh.e_gpa + f2 * m_kap.e_gpa
+    nu = f1 * m_adh.nu + f2 * m_kap.nu
+    cte = f1 * m_adh.cte_ppm_k + f2 * m_kap.cte_ppm_k
+    rho = f1 * m_adh.rho_kg_m3 + f2 * m_kap.rho_kg_m3
+    x0_inv = f1 / m_adh.x0_mm + f2 / m_kap.x0_mm
+
+    return StructuralMaterial(
+        name=f"{m_adh.name}+Kapton",
+        e_gpa=e_gpa,
+        nu=nu,
+        cte_ppm_k=cte,
+        k_w_mk=k_xy,
+        k_z_w_mk=k_z,
+        rho_kg_m3=rho,
+        x0_mm=1.0 / max(x0_inv, 1e-9),
+        stress_limit_mpa=min(m_adh.stress_limit_mpa, m_kap.stress_limit_mpa),
+    )
+
+
 def compute_material_budget(g: PSModuleGeometry) -> dict[str, float]:
     """Compute PDG radiation-length material budget (% X/X0) across the active sensor aperture."""
     m_si = get_material("Si")
@@ -125,11 +168,20 @@ def compute_material_budget(g: PSModuleGeometry) -> dict[str, float]:
     x0_bp_avg_pct = bp_area_frac * (g.baseplate_thickness_mm / m_bp.x0_mm) * 100.0
     x0_sp_avg_pct = spacer_area_frac * (g.spacer_height_mm / m_sp.x0_mm) * 100.0
 
-    total_avg_pct = x0_si_pct + x0_bp_avg_pct + x0_sp_avg_pct
+    x0_bond_avg_pct = 0.0
+    bond_mass_per_m2 = 0.0
+    if g.bondline_enabled and (g.bondline_adhesive_mm + g.bondline_kapton_mm) > 0.0:
+        m_bd = _effective_bondline_material(g)
+        t_bd = g.bondline_adhesive_mm + g.bondline_kapton_mm
+        x0_bond_avg_pct = bp_area_frac * (t_bd / m_bd.x0_mm) * 100.0
+        bond_mass_per_m2 = bp_area_frac * (t_bd * MM_TO_M) * m_bd.rho_kg_m3
+
+    total_avg_pct = x0_si_pct + x0_bp_avg_pct + x0_sp_avg_pct + x0_bond_avg_pct
     total_peak_pct = (
         x0_si_pct
         + (g.baseplate_thickness_mm / m_bp.x0_mm) * 100.0
         + (g.spacer_height_mm / m_sp.x0_mm) * 100.0
+        + (x0_bond_avg_pct / max(bp_area_frac, 1e-6))
     )
 
     # Total module structural + sensor mass [g]
@@ -138,12 +190,14 @@ def compute_material_budget(g: PSModuleGeometry) -> dict[str, float]:
         2.0 * g.sensor_thickness_mm * MM_TO_M * m_si.rho_kg_m3
         + bp_area_frac * g.baseplate_thickness_mm * MM_TO_M * m_bp.rho_kg_m3
         + spacer_area_frac * g.spacer_height_mm * MM_TO_M * m_sp.rho_kg_m3
+        + bond_mass_per_m2
     )
 
     return {
         "x0_silicon_pct": x0_si_pct,
         "x0_baseplate_avg_pct": x0_bp_avg_pct,
         "x0_spacer_avg_pct": x0_sp_avg_pct,
+        "x0_bondline_avg_pct": x0_bond_avg_pct,
         "x0_total_avg_pct": total_avg_pct,
         "x0_total_peak_pct": total_peak_pct,
         "total_mass_g": mass_g,
@@ -190,13 +244,22 @@ def build_ps_module_mesh(g: PSModuleGeometry) -> PSModuleMesh:
     xs = _build_1d_knots(lx, x_breaks, g.nx)
     ys = _build_1d_knots(ly, y_breaks, g.ny)
 
-    # Exact z layer coordinates: 1 quadratic Hex2 element per layer gives exact linear bending stress
+    # Exact z layer coordinates: optional Polytec 601-LV + Kapton bondline between baseplate & PS-p
+    t_bd = (
+        (g.bondline_adhesive_mm + g.bondline_kapton_mm) * MM_TO_M
+        if g.bondline_enabled and (g.bondline_adhesive_mm + g.bondline_kapton_mm) > 1e-4
+        else 0.0
+    )
     z0 = 0.0
     z1 = t_bp
-    z2 = z1 + t_si
+    z_bd = z1 + t_bd
+    z2 = z_bd + t_si
     z3 = z2 + h_sp
     z4 = z3 + t_si
-    zs = np.array([z0, z1, z2, z3, z4], dtype=float)
+    if t_bd > 0.0:
+        zs = np.array([z0, z1, z_bd, z2, z3, z4], dtype=float)
+    else:
+        zs = np.array([z0, z1, z2, z3, z4], dtype=float)
 
     full = MeshHex.init_tensor(xs, ys, zs)
     # Element centroids (shape 3 x n_elem)
@@ -204,22 +267,24 @@ def build_ps_module_mesh(g: PSModuleGeometry) -> PSModuleMesh:
     cx, cy, cz = c[0], c[1], c[2]
 
     in_bp_z = cz < z1
-    in_psp_z = (cz >= z1) & (cz < z2)
+    in_bd_z = (cz >= z1) & (cz < z_bd) if t_bd > 0.0 else np.zeros_like(in_bp_z)
+    in_psp_z = (cz >= z_bd) & (cz < z2)
     in_sp_z = (cz >= z2) & (cz < z3)
     in_pss_z = cz >= z3
 
-    # Remove baseplate cutout elements
+    # Remove baseplate (and matching bondline) cutout elements
     if cut_x0 > 0.0:
-        in_cutout = in_bp_z & (cx > cut_x0) & (cx < cut_x1) & (cy > cut_y0) & (cy < cut_y1)
+        in_cutout_xy = (cx > cut_x0) & (cx < cut_x1) & (cy > cut_y0) & (cy < cut_y1)
     else:
-        in_cutout = np.zeros_like(in_bp_z)
+        in_cutout_xy = np.zeros_like(in_bp_z)
 
-    keep_bp = in_bp_z & (~in_cutout)
+    keep_bp = in_bp_z & (~in_cutout_xy)
+    keep_bd = in_bd_z & (~in_cutout_xy)
     keep_psp = in_psp_z
     keep_sp = in_sp_z & ((cx < w_sp) | (cx > lx - w_sp))
     keep_pss = in_pss_z
 
-    keep = keep_bp | keep_psp | keep_sp | keep_pss
+    keep = keep_bp | keep_bd | keep_psp | keep_sp | keep_pss
     t_kept = full.t[:, keep]
 
     # Prune unused vertices and remap connectivity
@@ -230,6 +295,8 @@ def build_ps_module_mesh(g: PSModuleGeometry) -> PSModuleMesh:
 
     region_ids = np.empty(t_clean.shape[1], dtype=np.int32)
     region_ids[keep_bp[keep]] = REGION_BASEPLATE
+    if t_bd > 0.0:
+        region_ids[keep_bd[keep]] = REGION_BONDLINE
     region_ids[keep_psp[keep]] = REGION_PSP_SENSOR
     region_ids[keep_sp[keep]] = REGION_SPACER
     region_ids[keep_pss[keep]] = REGION_PSS_SENSOR
@@ -240,6 +307,8 @@ def build_ps_module_mesh(g: PSModuleGeometry) -> PSModuleMesh:
         REGION_SPACER: get_material(g.spacer_material),
         REGION_PSS_SENSOR: get_material("Si"),
     }
+    if t_bd > 0.0:
+        mats[REGION_BONDLINE] = _effective_bondline_material(g)
 
     return PSModuleMesh(
         mesh=mesh,

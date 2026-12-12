@@ -69,10 +69,13 @@ class FEAResult:
         return d
 
 
-def _per_element_fields(ps_mesh: PSModuleMesh) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Return per-element arrays (k, lame_lambda, lame_mu, cte, rho) in SI units."""
+def _per_element_fields(
+    ps_mesh: PSModuleMesh,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return per-element arrays (k_xy, k_z, lame_lambda, lame_mu, cte, rho) in SI units."""
     n_el = ps_mesh.region_ids.size
-    k_el = np.empty(n_el, dtype=float)
+    k_xy = np.empty(n_el, dtype=float)
+    k_z = np.empty(n_el, dtype=float)
     lam_el = np.empty(n_el, dtype=float)
     mu_el = np.empty(n_el, dtype=float)
     cte_el = np.empty(n_el, dtype=float)
@@ -80,13 +83,14 @@ def _per_element_fields(ps_mesh: PSModuleMesh) -> tuple[np.ndarray, np.ndarray, 
 
     for reg_id, mat in ps_mesh.materials.items():
         mask = ps_mesh.region_ids == reg_id
-        k_el[mask] = mat.k_w_mk
+        k_xy[mask] = mat.k_w_mk
+        k_z[mask] = mat.k_through_w_mk
         lam_el[mask] = mat.lame_lambda
         mu_el[mask] = mat.lame_mu
         cte_el[mask] = mat.cte_per_k
         rho_el[mask] = mat.rho_kg_m3
 
-    return k_el, lam_el, mu_el, cte_el, rho_el
+    return k_xy, k_z, lam_el, mu_el, cte_el, rho_el
 
 
 def _element_volumes(mesh: MeshHex) -> np.ndarray:
@@ -101,22 +105,27 @@ def solve_thermal_field(
     q_el: np.ndarray,
     dirichlet_nodes: np.ndarray,
     dirichlet_values: np.ndarray,
+    k_z_el: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Solve 3D steady-state heat conduction -div(k grad T) = q on a hex mesh."""
+    """Solve 3D steady-state orthotropic heat conduction -div(K grad T) = q on a hex mesh."""
     basis = Basis(mesh, ElementHex1())
+    kz = k_el if k_z_el is None else k_z_el
 
     @BilinearForm
     def a_thermal(u, v, w):
-        return w.k * dot(grad(u), grad(v))
+        gu = grad(u)
+        gv = grad(v)
+        return w.k_xy * (gu[0] * gv[0] + gu[1] * gv[1]) + w.k_z * (gu[2] * gv[2])
 
     @LinearForm
     def l_thermal(v, w):
         return w.q * v
 
-    k_qp = np.broadcast_to(k_el[:, None], basis.dx.shape)
+    k_xy_qp = np.broadcast_to(k_el[:, None], basis.dx.shape)
+    k_z_qp = np.broadcast_to(kz[:, None], basis.dx.shape)
     q_qp = np.broadcast_to(q_el[:, None], basis.dx.shape)
 
-    A = a_thermal.assemble(basis, k=k_qp)
+    A = a_thermal.assemble(basis, k_xy=k_xy_qp, k_z=k_z_qp)
     b = l_thermal.assemble(basis, q=q_qp)
 
     x_dir = np.zeros(basis.N, dtype=float)
@@ -203,7 +212,7 @@ def evaluate_ps_module(geom: PSModuleGeometry) -> FEAResult:
     """Run coupled 3D thermal + CTE cool-down + gravity FEA and PDG X/X0 budget on a CMS PS module."""
     ps_mesh = build_ps_module_mesh(geom)
     mesh = ps_mesh.mesh
-    k_el, lam_el, mu_el, cte_el, rho_el = _per_element_fields(ps_mesh)
+    k_xy, k_z, lam_el, mu_el, cte_el, rho_el = _per_element_fields(ps_mesh)
     vols = _element_volumes(mesh)
 
     # Volumetric heat generation [W/m^3] in PS-p and PS-s silicon sensors
@@ -227,7 +236,8 @@ def evaluate_ps_module(geom: PSModuleGeometry) -> FEAResult:
 
     temp_c = solve_thermal_field(
         mesh=mesh,
-        k_el=k_el,
+        k_el=k_xy,
+        k_z_el=k_z,
         q_el=q_el,
         dirichlet_nodes=cool_nodes,
         dirichlet_values=np.full(cool_nodes.size, geom.t_coolant_c, dtype=float),
