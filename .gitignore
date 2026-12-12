@@ -1,0 +1,21 @@
+# Python / virtual environments
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+
+# Geant4 C++ build artifacts & downloaded nuclear data
+isolsim/enigma/g4_worker/build/
+.geant4_data/
+
+# Simulation outputs & local reference PDFs
+runs/
+*.pdf
+
+# OS / editor noise
+.DS_Store
+*.swp
+.vscode/

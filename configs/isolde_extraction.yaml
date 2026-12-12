@@ -1,0 +1,78 @@
+# Baseline ISOLDE-style 2D axisymmetric electrostatic extraction system
+# Units: lengths in mm, angles in deg, voltages in kV, current in uA, temperature in eV
+
+metadata:
+  name: "ISOLDE-lite 30 kV Cs+ Extraction"
+  description: "Pierce-type source outlet + grounded puller + 3-element Einzel focusing lens"
+
+ion:
+  label: "133Cs+"
+  mass_u: 132.90545
+  charge_e: 1
+  beam_current_ua: 10.0
+  thermal_ev: 0.25        # ~2900 K hot cavity / surface ion source thermal spread
+  initial_energy_ev: 1.0  # slight plasma meniscus pre-sheath drift energy
+  n_rays: 400
+  radial_profile: "uniform"  # "uniform" or "gaussian"
+
+domain:
+  r_max_mm: 35.0
+  z_max_mm: 160.0
+  nr: 141                 # dr = 0.25 mm
+  nz: 321                 # dz = 0.50 mm
+
+geometry:
+  source:
+    z_emit_mm: 10.0
+    aperture_radius_mm: 1.5
+    pierce_angle_deg: 22.5    # Classical Pierce angle is 22.5 deg from radial plane (67.5 deg from beam axis)
+    wall_thickness_mm: 4.0
+    outer_radius_mm: 28.0
+    voltage_kv: 30.0
+  puller:
+    gap_mm: 25.0              # Distance from z_emit to puller front face
+    aperture_radius_mm: 6.0
+    cone_angle_deg: 30.0
+    thickness_mm: 5.0
+    outer_radius_mm: 30.0
+    voltage_kv: 0.0
+  einzel:
+    enabled: true
+    z_start_mm: 65.0          # Start of first grounded Einzel electrode
+    aperture_radius_mm: 12.0
+    outer_radius_mm: 28.0
+    outer_length_mm: 15.0
+    gap_mm: 8.0
+    center_length_mm: 25.0
+    center_voltage_kv: 14.0   # Decelerating Einzel lens (positive for positive ions)
+
+solver:
+  vlasov_max_iter: 15
+  vlasov_tol: 1.0e-3
+  relaxation: 0.5
+  dt_scale: 0.25              # Fraction of cell transit time per RK4 step
+  max_steps: 4000
+  e_breakdown_mv_m: 10.0      # HV vacuum breakdown limit (MV/m)
+
+optimization:
+  target_transmission: 0.98
+  target_r_max_exit_mm: 8.0
+  target_divergence_mrad: 15.0
+  maxiter: 40
+  variables:
+    pierce_angle_deg: [5.0, 45.0]
+    puller_gap_mm: [12.0, 45.0]
+    puller_aperture_mm: [3.0, 12.0]
+    einzel_voltage_kv: [0.0, 24.0]
+
+tolerance:
+  seed: 42
+  n_samples: 30
+  # 1-sigma machining and HV supply tolerances
+  sigma:
+    puller_gap_mm: 0.15
+    puller_aperture_mm: 0.08
+    source_aperture_mm: 0.05
+    pierce_angle_deg: 0.5
+    source_voltage_frac: 0.002    # 0.2% HV ripple/drift
+    einzel_voltage_frac: 0.005    # 0.5% Einzel supply ripple

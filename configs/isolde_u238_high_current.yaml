@@ -1,0 +1,78 @@
+# High-Perveance Space-Charge Stress Test: 350 uA 238U+ at 30 kV
+# Pushes extraction into the space-charge-dominated regime (near 1D Child-Langmuir limit)
+# where baseline optics blow up and the optimizer must balance gap, Pierce angle, and HV breakdown.
+
+metadata:
+  name: "ISOLDE-lite Stress Test: 350 uA 238U+ at 30 kV"
+  description: "High-perveance heavy-ion extraction stress test (space-charge dominated)"
+
+ion:
+  label: "238U+"
+  mass_u: 238.05079
+  charge_e: 1
+  beam_current_ua: 350.0
+  thermal_ev: 0.30
+  initial_energy_ev: 2.0
+  n_rays: 400
+  radial_profile: "uniform"
+
+domain:
+  r_max_mm: 35.0
+  z_max_mm: 160.0
+  nr: 141
+  nz: 321
+
+geometry:
+  source:
+    z_emit_mm: 10.0
+    aperture_radius_mm: 1.5
+    pierce_angle_deg: 22.5
+    wall_thickness_mm: 4.0
+    outer_radius_mm: 28.0
+    voltage_kv: 30.0
+  puller:
+    gap_mm: 25.0
+    aperture_radius_mm: 6.0
+    cone_angle_deg: 30.0
+    thickness_mm: 5.0
+    outer_radius_mm: 30.0
+    voltage_kv: 0.0
+  einzel:
+    enabled: true
+    z_start_mm: 65.0
+    aperture_radius_mm: 12.0
+    outer_radius_mm: 28.0
+    outer_length_mm: 15.0
+    gap_mm: 8.0
+    center_length_mm: 25.0
+    center_voltage_kv: 14.0
+
+solver:
+  vlasov_max_iter: 20
+  vlasov_tol: 1.0e-3
+  relaxation: 0.4
+  dt_scale: 0.25
+  max_steps: 5000
+  e_breakdown_mv_m: 10.0
+
+optimization:
+  target_transmission: 0.98
+  target_r_max_exit_mm: 8.0
+  target_divergence_mrad: 15.0
+  maxiter: 12
+  variables:
+    pierce_angle_deg: [5.0, 45.0]
+    puller_gap_mm: [10.0, 40.0]
+    puller_aperture_mm: [3.5, 12.0]
+    einzel_voltage_kv: [0.0, 24.0]
+
+tolerance:
+  seed: 101
+  n_samples: 48
+  sigma:
+    puller_gap_mm: 0.15
+    puller_aperture_mm: 0.08
+    source_aperture_mm: 0.05
+    pierce_angle_deg: 0.5
+    source_voltage_frac: 0.002
+    einzel_voltage_frac: 0.005

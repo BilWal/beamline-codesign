@@ -1,0 +1,98 @@
+# Baseline ENiGMA-Opt Configuration (benchmarked against 2022 UTK Master's Thesis Ch. 5 & Table 2)
+# Units: lengths in mm, energies in keV, magnetic field in Gauss, currents in A
+
+metadata:
+  name: "ENiGMA Baseline (VITO @ ISOLDE)"
+  description: "CF100 chamber + bored EJ-200 beta pair + 3 HPGe clovers + 800 G Helmholtz coils + NEXT neutron window"
+
+beam:
+  # Optional Phase 1 handoff: if set and file exists, overrides spot_sigma_mm with r_95 / 2
+  beam_state_npz: "runs/optimized/beam_state.npz"
+  spot_sigma_mm: 2.0
+  implantation_foil_material: "G4_Al"
+  implantation_foil_thickness_mm: 0.05
+
+chamber:
+  flange_standard: "CF100"        # ISO 3669 lookup for assembly-clearance warnings (CF40/CF63/CF100/CF150)
+  inner_diameter_mm: 100.0        # CF100 straight tube
+  wall_thickness_mm: 2.0          # Standard SS tube; compare vs. 1.0 mm Al thin window
+  material: "G4_STAINLESS-STEEL"  # "G4_STAINLESS-STEEL" or "G4_Al"
+  length_mm: 380.0
+  endcap_thickness_mm: 2.0        # Downstream vacuum window thickness
+
+beta_detectors:
+  material: "G4_PLASTIC_SC_VINYLTOLUENE"  # EJ-200 equivalent
+  width_mm: 40.0
+  height_mm: 40.0
+  thickness_mm: 3.0
+  distance_mm: 7.0                # Optimal peak from Thesis Fig. 25
+  upstream_bore_diameter_mm: 8.0  # Beam entry hole in upstream EJ-200
+  threshold_kev: 50.0             # Minimum deposited energy for beta trigger
+
+inner_frame:
+  enabled: true                   # Thesis Fig. 24: magnetically invisible CF rods + 3D-printed holders + SiPM PCB
+  holder_outer_radius_mm: 42.0
+  holder_thickness_mm: 3.0
+  holder_material: "G4_POLYCARBONATE"
+  rod_radius_mm: 2.0              # 4 carbon-fiber support rods
+  rod_bolt_circle_radius_mm: 44.5
+  rod_material: "G4_C"
+  pcb_thickness_mm: 1.6           # SiPM readout PCB behind each EJ-200 scintillator
+  pcb_material: "G4_SILICON_DIOXIDE"
+
+helmholtz_coils:
+  target_b0_gauss: 800.0          # 800 G (80 mT) Paschen-Back decoupling field
+  r_in_mm: 65.0                   # Clears CF100 OD (104 mm) + bobbin/insulation
+  r_out_mm: 135.0                 # Mean radius = 100 mm (Table 2: 10 cm)
+  width_mm: 55.0                  # Axial winding width per coil
+  clear_gap_mm: 104.0             # Clear axial gap between coils (accommodates perpendicular clover)
+  wire_diameter_mm: 1.0           # 1 mm Cu wire (Table 2)
+  packing_factor: 0.68            # Round-wire bobbin fill factor
+  operating_temp_c: 40.0
+  cooling_delta_t_c: 10.0
+  roi_radius_mm: 5.0              # Homogeneity evaluation volume radius
+  roi_half_length_mm: 5.0
+
+hpge_clovers:
+  n_perp: 2                       # 1 or 2 perpendicular clovers between coils (+x, -x)
+  include_collinear: true         # 1 collinear clover behind downstream endcap (+z)
+  crystal_radius_mm: 21.5         # Standard 4-crystal clover tucked inside 96 mm cryostat
+  crystal_length_mm: 70.0
+  crystal_offset_mm: 22.5         # Center offset of each crystal from clover axis (44 mm < 46.5 mm inner wall)
+  crystal_dead_layer_mm: 0.7      # Inactive outer/front Ge dead layer
+  crystal_core_radius_mm: 5.0     # Central coaxial bore radius
+  crystal_core_depth_mm: 52.0     # Central coaxial bore depth from rear of crystal
+  cryostat_width_mm: 96.0         # Outer Al endcap width (fits inside coil clear_gap_mm)
+  cryostat_wall_mm: 1.5
+  cryostat_front_gap_mm: 5.0      # Vacuum gap from Al front face to Ge crystals
+  perp_face_distance_mm: 58.0     # Distance from implantation point to perpendicular clover face
+  collinear_face_distance_mm: 196.0  # Behind downstream endcap (length/2 + endcap + 4 mm)
+  energy_window_kev: 5.0          # Full-energy photopeak window (+-5 keV)
+
+neutron_array:
+  # NEXT-style hemisphere opposite the perpendicular clover (+y / -y open window)
+  # Angular acceptance window for unobstructed neutron solid-angle ray-casting
+  min_polar_deg: 25.0
+  max_polar_deg: 155.0
+  intrinsic_efficiency: 0.40      # Thesis Sec. 5.4: NEXT average intrinsic efficiency 40%
+
+geant4:
+  threads: 16
+  n_events_eu152_per_line: 40000
+  n_events_beta_gamma: 60000
+  eu152_energies_kev: [121.8, 344.3, 778.9, 964.1, 1112.1, 1408.0]
+  beta_endpoint_kev: 4000.0       # Representative neutron-rich beta-decay Q_beta
+  beta_asymmetry_ap: 0.0          # Spin-polarized W(theta) = 1 + AP*cos(theta) (-1..+1; 0 = isotropic)
+  coincidence_gamma_kev: 778.9    # Reference gamma line for beta-gamma coincidence
+
+pareto:
+  # Coupled multi-physics design space for Pareto trade-space sweep
+  n_events_eu152_per_line: 15000
+  n_events_beta_gamma: 25000
+  max_coil_power_w: 3500.0
+  max_homogeneity_pct: 2.0
+  chamber_materials: ["G4_STAINLESS-STEEL", "G4_Al"]
+  chamber_wall_mm: [1.0, 2.0]
+  beta_distance_mm: [5.0, 7.0, 10.0]
+  coil_clear_gap_mm: [102.0, 115.0, 130.0]
+  coil_r_out_mm: [120.0, 140.0]
