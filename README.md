@@ -1,8 +1,23 @@
 # `beamline-codesign` (`isolsim`) — Single-Source-of-Truth Multi-Physics Co-Design for Beamline & Detector Hardware
 
-`isolsim` is an open-source, verified multi-physics simulation and design-optimization toolkit for experimental nuclear physics and beamline engineering.
+`beamline-codesign` lets an experimental physics engineer describe beamline or detector hardware **once** in a YAML file, then automatically simulate it, check for mechanical clashes/overlaps, optimize its dimensions across all CPU cores, check shop-floor tolerances, and export CAD/GDML geometry—before machining anything.
 
-Instead of manually bouncing between disconnected CAD drawings, EM/thermal FEA, and radiation-transport code, `isolsim` drives **geometry validation, real physics solvers, analytical verification benchmarks, multi-core optimization, and CAD/GDML export** from a single parametric YAML specification.
+## What Problems Does This Solve?
+
+Designing beamline and nuclear-physics hardware usually gets stuck in a slow manual loop: draw in CAD $\rightarrow$ rebuild in COMSOL/IBSimu/Geant4 $\rightarrow$ discover scraping, HV sparking, wall attenuation, or coil shadowing $\rightarrow$ edit CAD and repeat over days.
+
+This repository automates that loop for two concrete hardware classes today:
+1. **Electrostatic Ion Extraction (`isolsim simulate / optimize / tolerance / export-cad`):**
+   *"Given an isotope $(A, q)$, HV, and beam current, what Pierce angle, puller gap, bore, and Einzel voltage minimize emittance with 100% transmission and no HV breakdown—and does the design survive real machining ($\pm 0.15\text{ mm}$) and HV ripple tolerances?"*
+   Outputs trajectory/phase-space reports, tolerance pass rates, a `BeamState` (`.npz`) handoff file, and **2D DXF lathe profiles + 3D STL solids**.
+2. **Compact $\beta\text{–}\gamma\text{–}n$ Decay Spectroscopy + Helmholtz Coils (`isolsim enigma evaluate / pareto / export-cad`):**
+   *"For a cylindrical vacuum chamber with Helmholtz coils, internal $\beta$ scintillators, HPGe clovers, and a neutron window: how much copper wire, power, and cooling water are actually required for $B_0$? How much $\gamma$ efficiency is gained from a thin Al window? How much do the magnetic field, beam bore, and support frame bias $\beta$-asymmetry? What is the exact Pareto trade-off between coil gap (neutron solid angle) and coil power?"*
+   Outputs Biot–Savart/thermal budgets, 16-core **Geant4 11.5.0 MT** efficiencies & asymmetry dilution $Q$, clash/flange advisories, Pareto plots, and **GDML + 3D STL** assemblies.
+
+## How to Apply This to Your Own Experiment
+
+- **Same hardware family (YAML-only, no code changes):** Copy `configs/isolde_extraction.yaml` or `configs/enigma_baseline.yaml`, change your isotope, voltages, chamber standard (`CF40–CF200`), wall material/thickness, coil dimensions, or detector sizes, and run the CLI directly.
+- **Different geometry topology (fork & add a module):** If you are designing a different layout (e.g. a spherical clover array, tape-transport cube, dipole separator, or detector fixture), add a new submodule under `isolsim/` following the same pattern—reusing `isolsim/contracts.py` (`BeamState`), the STL/DXF/GDML exporters, the Geant4 runtime-config MT worker pattern, and the `pytest` analytical verification harness.
 
 ---
 
