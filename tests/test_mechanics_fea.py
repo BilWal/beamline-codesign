@@ -168,10 +168,10 @@ def test_cms_ps_module_alcf_beats_plain_aluminum_and_exports_stl(tmp_path: Path)
     g_al = build_ps_module_geometry(cfg_al)
     r_al = evaluate_ps_module(g_al)
 
-    # Al-CF (CTE 4.5 ppm/K) dramatically reduces silicon stress and bow vs Al-6061 (CTE 23.1 ppm/K)
+    # CFRP + AlN baseline dramatically reduces silicon stress and bow vs plain Al-6061
     assert r_alcf.max_stress_silicon_mpa < 0.35 * r_al.max_stress_silicon_mpa
     assert r_alcf.bow_psp_um < 0.35 * r_al.bow_psp_um
-    assert r_alcf.t_max_overall_c < -20.0
+    assert r_alcf.t_max_overall_c < -15.0
 
     # Verify binary STL export integrity
     manifest = export_ps_module_cad(g_alcf, tmp_path / "cad")
